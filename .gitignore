@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.kotlin/
+# private data and signing keys are never part of the repository
+private-flavor.properties
+signing/
+*.jks
+*.keystore

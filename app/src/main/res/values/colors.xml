@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_bg">#FFFBFCFF</color>
+    <color name="ic_bg_start">#FF1E3A8A</color>
+    <color name="ic_bg_end">#FF0EA5E9</color>
+</resources>
