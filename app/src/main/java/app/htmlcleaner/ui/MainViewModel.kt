@@ -128,7 +128,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onGoogleOutcome(o: RichResultsAutomationEngine.Outcome) {
         val e = o.extracted
-        if (repo.currentSession()?.originalUrl == null && o.testedUrl.isNotBlank()) repo.updateSession { it.copy(originalUrl = o.testedUrl) }
+        val s = repo.currentSession()
+        if (o.testedUrl.isNotBlank() && s != null && s.originalUrl != o.testedUrl && (s.originalUrl == null || s.inputKind == InputKind.GOOGLE_MANUAL)) {
+            log.i("Google", "Getestete Adresse: ${o.testedUrl}")
+            repo.updateSession { it.copy(originalUrl = o.testedUrl) }
+        }
         repo.onHtmlReceived(e.file, e.chars, e.sha256, e.chunks, e.chunkSize, e.source)
     }
 

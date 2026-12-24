@@ -307,4 +307,41 @@ class OutputFolderLogicTest {
         assertEquals(OutputDirectoryManager.Reason.LAST_EXPLICIT_OUTPUT to "last", r.resolve(null, null, "last"))
         assertEquals(OutputDirectoryManager.Reason.DOWNLOADS_FALLBACK to null, r.resolve(null, null, null))
     }
+
+    // ---- corrections of version 3.1 ------------------------------------------------------
+    private fun metaOf(html: String) = org.jsoup.Jsoup.parse(html, "https://example.com/").let { HtmlNormalizer.extractMeta(it, "https://example.com/", false) }
+
+    @Test fun titleOutsideHeadIsFound() {
+        assertEquals("Der Titel", metaOf("<html><head></head><body><svg><title>Symbol</title></svg><div><title> Der\n Titel </title></div><p>x</p></body></html>").title)
+        assertEquals("Vorn", metaOf("<title>Vorn</title><body><title>Hinten</title></body>").title)
+        assertEquals(null, metaOf("<body><svg><title>Symbol</title></svg></body>").title)
+    }
+
+    @Test fun jsonLdNamesAreDecoded() {
+        fun author(name: String) = metaOf("""<script type="application/ld+json">{"author":[{"@type":"Person","name":"$name"}],"datePublished":"2026-09-30"}</script>""")
+        assertEquals("Zoë Brontë", author("Zo\\u00eb Bront\\u00EB").author)
+        assertEquals("Ann \"AJ\" Lee / Bo", author("Ann \\\"AJ\\\" Lee \\/ Bo").author)
+        assertEquals("2026-09-30", author("A").published)
+    }
+
+    @Test fun jsonInLazyAttributesIsNotAnAddress() {
+        val img = org.jsoup.Jsoup.parse("""<img src="/klein.jpg" data-src='{"default":"//cdn.example.com/a.jpg"}'>""", "https://example.com/").selectFirst("img")!!
+        assertEquals("/klein.jpg", ResourceResolver.bestImgSource(img))
+        assertTrue(ResourceResolver.isLazySource("/gross.jpg"))
+        assertFalse(ResourceResolver.isLazySource(" [\"a.jpg\"]")); assertFalse(ResourceResolver.isLazySource("")); assertFalse(ResourceResolver.isLazySource(null))
+    }
+
+    @Test fun addressesAreResolvedLikeInBrowsers() {
+        val base = "https://example.com/a/b/page.html?q=1"
+        for ((ref, expected) in listOf(
+            "/img/fetch/https://cdn.example.org/ä b.jpg" to "https://example.com/img/fetch/https://cdn.example.org/%C3%A4%20b.jpg",
+            "fetch//https://cdn.example.org/x.jpg" to "https://example.com/a/b/fetch//https://cdn.example.org/x.jpg",
+            "../c/./d.jpg" to "https://example.com/a/c/d.jpg", "../../../e.jpg" to "https://example.com/e.jpg", ".." to "https://example.com/a/",
+            "mein foto.jpg" to "https://example.com/a/b/mein%20foto.jpg", "x[1].jpg?y[]=1" to "https://example.com/a/b/x%5B1%5D.jpg?y[]=1",
+            "100%.jpg" to "https://example.com/a/b/100%25.jpg", "/a%20b/😀.png" to "https://example.com/a%20b/%F0%9F%98%80.png",
+            "//cdn.example.org/f.jpg" to "https://cdn.example.org/f.jpg", "?p=2" to "https://example.com/a/b/page.html?p=2",
+            "g.jpg?u=../h#i" to "https://example.com/a/b/g.jpg?u=../h#i", "http://other.example/x/../y.jpg" to "http://other.example/y.jpg",
+        )) assertEquals(expected, ResourceResolver.resolve(base, ref))
+        assertEquals("https://example.com/k.jpg", ResourceResolver.resolve("https://example.com", "k.jpg"))
+    }
 }

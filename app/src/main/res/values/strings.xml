@@ -115,6 +115,7 @@
     <string name="g_read_failed">Auslesen fehlgeschlagen</string>
     <string name="g_captcha">Google verlangt eine Sicherheitsprüfung. Bitte in der Ansicht selbst lösen – danach geht es automatisch weiter.</string>
     <string name="g_consent">Google verlangt eine Einwilligung (Cookies). Bitte selbst entscheiden – danach geht es automatisch weiter.</string>
+    <string name="g_login">Google verlangt für diesen Test eine Anmeldung. Bitte oben rechts in der Ansicht anmelden – danach beginnt der Test neu. Oder den Test im Browser durchführen, dort das HTML kopieren und „HTML aus Zwischenablage“ verwenden.</string>
     <string name="g_load_timeout">Google Rich Results wurde nicht rechtzeitig geladen.</string>
     <string name="g_no_url_field">URL-Eingabefeld nicht gefunden oder Wert nicht übernommen (%1$s).</string>
     <string name="g_start_failed">Der Test konnte nicht gestartet werden (die Schaltfläche reagiert nicht).</string>

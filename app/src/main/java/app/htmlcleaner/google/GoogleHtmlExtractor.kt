@@ -95,7 +95,6 @@ class GoogleHtmlExtractor(private val log: DebugLogger) {
         val transfer = withContext(Dispatchers.IO) { HtmlChunkTransfer(target, totalLen, chunks) }
         try {
             for (i in 0 until chunks) {
-                onStatus(Str.s(R.string.g_block_n_of_m, i + 1, chunks))
                 val raw = webView.evalJs("__hx.chunk($i)", timeoutMs = 30_000)
                 val chunk = JsResult.string(raw) ?: throw ExtractionException(Str.s(R.string.g_chunk_failed, i + 1, chunks))
                 withContext(Dispatchers.IO) { transfer.append(i, chunk) }

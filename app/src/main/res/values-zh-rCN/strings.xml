@@ -114,6 +114,7 @@
     <string name="g_read_failed">读取失败</string>
     <string name="g_captcha">Google 要求进行安全验证。请在视图中自行完成——之后会自动继续。</string>
     <string name="g_consent">Google 请求同意（Cookie）。请自行决定——之后会自动继续。</string>
+    <string name="g_login">Google 要求登录后才能进行此测试。请在视图右上角登录，之后测试会重新开始。也可以在浏览器中运行测试，复制其中的 HTML，然后使用“从剪贴板获取 HTML”。</string>
     <string name="g_load_timeout">Google 富媒体搜索结果测试未能及时加载。</string>
     <string name="g_no_url_field">未找到网址输入框或未接受该值（%1$s）。</string>
     <string name="g_start_failed">无法开始测试（按钮无响应）。</string>

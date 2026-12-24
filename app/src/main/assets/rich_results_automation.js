@@ -12,7 +12,9 @@
  */
 (function () {
   'use strict';
-  if (window.__hx && window.__hx.version === 4) { return; }
+  // The page may change between the check in the app and this moment, for example to a sign-in page.
+  if (location.origin !== 'https://search.google.com') return;
+  if (window.__hx && window.__hx.version === 5) { return; }
 
   var RX = {
     urlLabel: /(url|adresse|address|web ?seite|webpage)/i,
@@ -23,6 +25,8 @@
     running: /(test läuft|wird getestet|testing|test in progress|läuft gerade|wird analysiert|analysing|analyzing|crawling)/i,
     error: /(konnte nicht getestet|test fehlgeschlagen|nicht erreichbar|seite ist nicht verfügbar|test failed|couldn.t be tested|could not be tested|page is not available|something went wrong|etwas ist schiefgelaufen|ein fehler ist aufgetreten|an error occurred|nicht gecrawlt werden|failed to crawl|crawling fehlgeschlagen|abruf fehlgeschlagen|fetch failed|ungültige url|invalid url|zu viele anfragen|too many requests|kontingent|quota)/i,
     captcha: /(ungewöhnlichen datenverkehr|unusual traffic|kein roboter|not a robot|recaptcha|bestätigen sie, dass sie|verify you are human|sicherheitsprüfung)/i,
+    login: /(log ?in|sign ?in|anmeld|melden? (dich|sie sich)|einlogg)/i,
+    dismiss: /^(dismiss|close|ok|got it|schließen|verwerfen|ablehnen)$/i,
     consent: /(alle akzeptieren|accept all|alle ablehnen|reject all|bevor sie zu google weitergehen|before you continue)/i,
     copyBtn: /(editor-inhalt kopieren|copy editor content|kopieren|copy)/i,
     htmlLike: /<html[\s>]|<!doctype\s+html|<head[\s>]|<body[\s>]/i
@@ -294,6 +298,20 @@
     return !!b.el.closest('[role=dialog], dialog, [aria-modal=true], form[action*="consent"]');
   }
 
+  /** Google reports refusals in a dialog on top of the unchanged page. Text of such a dialog, or null. */
+  function refusal() {
+    var boxes = qa('[role=dialog], [role=alertdialog], dialog, [aria-modal=true]').filter(visible);
+    qa('button, [role=button]').forEach(function (b) {
+      if (!RX.dismiss.test(text(b)) || !visible(b)) return;
+      for (var e = b.parentElement, i = 0; e && e !== document.body && i < 8; e = e.parentElement, i++) boxes.push(e);
+    });
+    for (var k = 0; k < boxes.length; k++) {
+      var t = text(boxes[k]);
+      if (t.length < 400 && RX.error.test(t)) return t.replace(/ (dismiss|close|ok|got it|schließen|verwerfen|ablehnen)$/i, '');
+    }
+    return null;
+  }
+
   function phase() {
     var host = location.hostname;
     if (/consent\.google\./.test(host)) return 'consent';
@@ -301,6 +319,8 @@
     if (captchaVisible()) return 'captcha';
     if (consentDialogVisible()) return 'consent';
     var onResult = /\/result/.test(location.pathname);
+    var refused = onResult ? null : refusal();
+    if (refused) return RX.login.test(refused) ? 'login' : 'error';
     if (htmlTab()) return 'panel';
     if (onResult && testedPageButton()) return 'result';
     // a visible progress indicator means a test is running
@@ -339,16 +359,16 @@
   window.addEventListener('popstate', onMutation);
 
   window.__hx = {
-    version: 4,
+    version: 5,
     status: function () {
       var inp = findUrlInput();
       var btn = findClickable(RX.testBtn);
       var tp = testedPageButton();
       var tab = htmlTab();
-      var err = null;
+      var err = refusal();
       var pt = pageText();
       var m = pt.match(RX.error);
-      if (m) err = pt.substr(Math.max(0, m.index - 60), 220);
+      if (!err && m) err = pt.substr(Math.max(0, m.index - 60), 220);
       return {
         phase: phase(), url: location.href, title: document.title,
         input: inp ? { strategy: inp.strategy, value: inp.el.value } : null,

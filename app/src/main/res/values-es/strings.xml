@@ -114,6 +114,7 @@
     <string name="g_read_failed">Error de lectura</string>
     <string name="g_captcha">Google exige una comprobación de seguridad. Resuélvala usted mismo en la vista; después todo sigue automáticamente.</string>
     <string name="g_consent">Google pide un consentimiento (cookies). Decida usted mismo; después todo sigue automáticamente.</string>
+    <string name="g_login">Google pide iniciar sesión para esta prueba. Inicie sesión arriba a la derecha en la vista; después la prueba empieza de nuevo. O haga la prueba en su navegador, copie allí el HTML y use «HTML del portapapeles».</string>
     <string name="g_load_timeout">Google Rich Results no se cargó a tiempo.</string>
     <string name="g_no_url_field">No se encontró el campo de URL o no se aceptó el valor (%1$s).</string>
     <string name="g_start_failed">No se pudo iniciar la prueba (el botón no responde).</string>

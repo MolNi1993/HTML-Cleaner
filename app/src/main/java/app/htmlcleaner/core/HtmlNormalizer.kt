@@ -119,7 +119,7 @@ class HtmlNormalizer(private val logger: ((String) -> Unit)? = null) {
             if (el.normalName() == "img" || el.normalName() == "iframe") {
                 val src = el.attr("src")
                 if (ResourceResolver.isPlaceholder(src)) {
-                    val lazy = ResourceResolver.LAZY_SRC_ATTRS.map { el.attr(it) }.firstOrNull { it.isNotBlank() && !ResourceResolver.isPlaceholder(it) }
+                    val lazy = ResourceResolver.LAZY_SRC_ATTRS.map { el.attr(it) }.firstOrNull(ResourceResolver::isLazySource)
                     if (lazy != null) {
                         if (src.isNotBlank()) el.attr("data-hx-orig-src", src)
                         el.attr("src", lazy); fixed++
@@ -169,7 +169,7 @@ class HtmlNormalizer(private val logger: ((String) -> Unit)? = null) {
             }
             for (a in ResourceResolver.LAZY_SRC_ATTRS) {
                 val v = el.attr(a)
-                if (v.isNotBlank() && !isAbsolute(v) && (v.contains('/') || v.contains('.'))) {
+                if (ResourceResolver.isLazySource(v) && !isAbsolute(v) && (v.contains('/') || v.contains('.'))) {
                     ResourceResolver.resolve(baseUrl, v)?.let { el.attr(a, it); n++ }
                 }
             }
@@ -194,23 +194,17 @@ class HtmlNormalizer(private val logger: ((String) -> Unit)? = null) {
                 }
                 return null
             }
-            val jsonLdAuthor = runCatching {
-                doc.select("script[type=application/ld+json]").asSequence().mapNotNull { s ->
-                    Regex("\"author\"\\s*:\\s*(?:\\[\\s*)?\\{[^}]*?\"name\"\\s*:\\s*\"([^\"]{1,200})\"").find(s.data())?.groupValues?.get(1)
-                }.firstOrNull()
-            }.getOrNull()
-            val jsonLdDate = runCatching {
-                doc.select("script[type=application/ld+json]").asSequence().mapNotNull { s ->
-                    Regex("\"datePublished\"\\s*:\\s*\"([^\"]{4,60})\"").find(s.data())?.groupValues?.get(1)
-                }.firstOrNull()
-            }.getOrNull()
+            // JSON-LD; the values are JSON strings and may contain escapes such as \u00e9 or \"
+            val jsonLd = doc.select("script[type=application/ld+json]").map { it.data() }
+            fun jsonValue(pattern: Regex): String? =
+                jsonLd.firstNotNullOfOrNull { pattern.find(it)?.groupValues?.get(1) }?.let(::unescapeJson)
             return PageMeta(
-                title = doc.title().trim().ifBlank { null },
+                title = documentTitle(doc),
                 ogTitle = meta("og:title", "twitter:title"),
                 author = meta("author", "article:author", "parsely-author", "dc.creator", "byl")?.removePrefix("By ")?.removePrefix("Von ")
-                    ?: jsonLdAuthor,
+                    ?: jsonValue(JSON_AUTHOR),
                 published = meta("article:published_time", "date", "publish-date", "pubdate", "dc.date", "datePublished", "parsely-pub-date")
-                    ?: jsonLdDate ?: doc.selectFirst("time[datetime]")?.attr("datetime"),
+                    ?: jsonValue(JSON_DATE) ?: doc.selectFirst("time[datetime]")?.attr("datetime"),
                 siteName = meta("og:site_name", "application-name"),
                 description = meta("description", "og:description"),
                 lang = doc.selectFirst("html")?.attr("lang")?.ifBlank { null },
@@ -219,6 +213,24 @@ class HtmlNormalizer(private val logger: ((String) -> Unit)? = null) {
                 imageCount = ResourceResolver.collectImages(doc, baseUrl).size,
             )
         }
+
+        private val JSON_AUTHOR = Regex(""""author"\s*:\s*(?:\[\s*)?\{[^}]*?"name"\s*:\s*"((?:[^"\\]|\\.){1,200})"""")
+        private val JSON_DATE = Regex(""""datePublished"\s*:\s*"([^"]{4,60})"""")
+        private val JSON_ESCAPE = Regex("""\\(?:u([0-9a-fA-F]{4})|(.))""")
+
+        internal fun unescapeJson(s: String): String = JSON_ESCAPE.replace(s) { m ->
+            val code = m.groupValues[1]
+            if (code.isNotEmpty()) code.toInt(16).toChar().toString()
+            else when (val c = m.groupValues[2]) { "n" -> "\n"; "r" -> "\r"; "t" -> "\t"; "b" -> "\b"; "f" -> "\u000C"; else -> c }
+        }
+
+        /** First title of the page. Malformed pages often have it outside <head>; titles of SVG graphics do not count. */
+        private fun documentTitle(doc: Document): String? =
+            doc.select("title").asSequence()
+                .filter { el -> el.parents().none { it.normalName() == "svg" } }
+                .map { TITLE_SPACE.replace(it.wholeText(), " ").trim() }
+                .firstOrNull { it.isNotEmpty() }
+        private val TITLE_SPACE = Regex("[ \\t\\n\\u000C\\r\\u00A0]+")
 
         /** Canonical / og:url of a saved page – used as base URL for local files without a known origin. */
         fun detectOriginalUrl(html: String): String? {

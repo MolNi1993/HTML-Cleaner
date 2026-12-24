@@ -114,6 +114,7 @@
     <string name="g_read_failed">पढ़ना विफल</string>
     <string name="g_captcha">Google सुरक्षा जाँच माँग रहा है। कृपया दृश्य में खुद हल करें – उसके बाद सब अपने-आप जारी रहेगा।</string>
     <string name="g_consent">Google सहमति (कुकीज़) माँग रहा है। कृपया खुद तय करें – उसके बाद सब अपने-आप जारी रहेगा।</string>
+    <string name="g_login">Google इस टेस्ट के लिए साइन इन माँग रहा है। कृपया दृश्य में ऊपर दाईं ओर साइन इन करें – उसके बाद टेस्ट फिर से शुरू होता है। या अपने ब्राउज़र में टेस्ट चलाएँ, वहाँ HTML कॉपी करें और “क्लिपबोर्ड से HTML” का उपयोग करें।</string>
     <string name="g_load_timeout">Google Rich Results समय पर लोड नहीं हुआ।</string>
     <string name="g_no_url_field">URL फ़ील्ड नहीं मिला या मान स्वीकार नहीं हुआ (%1$s)।</string>
     <string name="g_start_failed">टेस्ट शुरू नहीं हो सका (बटन प्रतिक्रिया नहीं दे रहा)।</string>

@@ -114,6 +114,7 @@
     <string name="g_read_failed">Échec de la lecture</string>
     <string name="g_captcha">Google demande une vérification de sécurité. Résolvez-la vous-même dans la vue – la suite est automatique.</string>
     <string name="g_consent">Google demande un consentement (cookies). Décidez vous-même – la suite est automatique.</string>
+    <string name="g_login">Google demande une connexion pour ce test. Connectez-vous en haut à droite dans la vue – le test recommence ensuite. Vous pouvez aussi effectuer le test dans votre navigateur, y copier le HTML et utiliser « HTML depuis le presse-papiers ».</string>
     <string name="g_load_timeout">Google Rich Results ne s’est pas chargé à temps.</string>
     <string name="g_no_url_field">Champ URL introuvable ou valeur non acceptée (%1$s).</string>
     <string name="g_start_failed">Le test n’a pas pu être lancé (le bouton ne réagit pas).</string>

@@ -54,18 +54,33 @@ object UrlInputManager {
         return Result.Valid("$scheme://$asciiHost$port$path$query$fragment", asciiHost)
     }
 
-    /** Percent-encodes characters java.net.URI rejects (umlauts in paths, spaces already excluded, |, ^ …). */
+    /** Percent-encodes what java.net.URI rejects but browsers accept: umlauts, spaces, |, ^, brackets in paths, a single % … */
     internal fun encodeUnsafe(s: String): String {
         val sb = StringBuilder()
-        val schemeEnd = s.indexOf("://")
+        // only an address at the beginning counts, not one inside a path ("/web/2020/https://…")
+        val schemeEnd = s.indexOf("://").let { if (it > 0 && s.substring(0, it).all { c -> c.isLetterOrDigit() || c in "+.-" }) it else -1 }
         val authEnd = if (schemeEnd >= 0) s.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd + 3).let { if (it < 0) s.length else it } else 0
         sb.append(s, 0, authEnd)
-        for (ch in s.substring(authEnd)) {
-            if (ch.code < 0x80 && ch !in "\"<>\\^`{|}") sb.append(ch)
-            else ch.toString().toByteArray(Charsets.UTF_8).forEach { b -> sb.append('%').append("%02X".format(b.toInt() and 0xff)) }
+        var inPath = true
+        var i = authEnd
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            val ch = cp.toChar()
+            if (cp == '?'.code || cp == '#'.code) inPath = false
+            val ok = cp in 0x21..0x7E && when (ch) {
+                '"', '<', '>', '\\', '^', '`', '{', '|', '}' -> false
+                '[', ']' -> !inPath
+                '%' -> i + 2 < s.length && isHex(s[i + 1]) && isHex(s[i + 2])
+                else -> true
+            }
+            if (ok) sb.append(ch)
+            else String(Character.toChars(cp)).toByteArray(Charsets.UTF_8).forEach { b -> sb.append('%').append("%02X".format(b.toInt() and 0xff)) }
+            i += Character.charCount(cp)
         }
         return sb.toString()
     }
+
+    private fun isHex(c: Char) = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 
     fun hostOf(url: String): String? = runCatching { URI(encodeUnsafe(url)).host?.lowercase() }.getOrNull()
 }

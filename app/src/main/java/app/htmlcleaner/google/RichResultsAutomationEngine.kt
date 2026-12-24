@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import app.htmlcleaner.core.DebugLogger
+import app.htmlcleaner.core.UrlInputManager
 import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
@@ -52,7 +53,7 @@ class RichResultsAutomationEngine(
         val label: String get() = Str.s(labelRes)
     }
 
-    enum class PauseKind { CAPTCHA, CONSENT, NOT_FOUND, GOOGLE_ERROR, NETWORK, TIMEOUT, FOREIGN_NAVIGATION, MANUAL, INTEGRITY }
+    enum class PauseKind { CAPTCHA, CONSENT, LOGIN, NOT_FOUND, GOOGLE_ERROR, NETWORK, TIMEOUT, FOREIGN_NAVIGATION, MANUAL, INTEGRITY }
 
     data class State(
         val running: Boolean = false,
@@ -217,6 +218,7 @@ class RichResultsAutomationEngine(
         if (current.host in setOf("www.google.com", "google.com") && current.path?.startsWith("/sorry") == true) {
             return JSONObject().put("phase", "captcha")
         }
+        if (current.host?.startsWith("accounts.google.") == true) return JSONObject().put("phase", "foreign")
         val wv = controller.webViewOrNull ?: return null
         controller.ensureScript()
         return JsResult.obj(wv.evalJs("window.__hx ? __hx.status() : null", 8_000))
@@ -248,8 +250,20 @@ class RichResultsAutomationEngine(
                 pause(PauseKind.CONSENT, Str.s(R.string.g_consent))
                 waitForUserThenResume(); return true
             }
+            "login" -> { waitForLogin(); return true }
         }
         return false
+    }
+
+    /** Google wants a sign-in for the test. When the user comes back from the sign-in page, the test starts again. */
+    private suspend fun waitForLogin() {
+        pause(PauseKind.LOGIN, Str.s(R.string.g_login))
+        resumeFrom = Step.OPEN
+        while (awaitPhase(setOf("foreign"), 60_000) == null) Unit
+        while (awaitPhase(setOf("start", "running", "result", "result-loading", "panel", "login", "error"), 60_000) == null) Unit
+        log.i("Google", "Zurück von der Anmeldung – der Test beginnt neu")
+        _state.value = _state.value.copy(paused = null, pauseMessage = null, running = true)
+        run(Step.OPEN)
     }
 
     /** After CAPTCHA/consent: watch (1 s) until the tool is usable again, then continue. */
@@ -317,22 +331,22 @@ class RichResultsAutomationEngine(
                     if (!enabled) log.w("Google", "Test-Button nicht aktiv – versuche dennoch zu starten")
                     val c = JsResult.obj(wv.evalJs("__hx.clickTest()"))
                     log.i("Google", "Test gestartet: ${c?.toString()}")
-                    var p = awaitPhase(setOf("running", "result", "result-loading", "panel", "captcha", "consent", "error"), 12_000)
+                    var p = awaitPhase(setOf("running", "result", "result-loading", "panel", "captcha", "consent", "login", "error"), 12_000)
                     if (p == null) {
                         log.w("Google", "Keine Reaktion auf Klick – Fallback 1: Enter im Eingabefeld")
                         wv.evalJs("__hx.submitWithEnter()")
-                        p = awaitPhase(setOf("running", "result", "result-loading", "panel", "captcha", "consent", "error"), 10_000)
+                        p = awaitPhase(setOf("running", "result", "result-loading", "panel", "captcha", "consent", "login", "error"), 10_000)
                     }
                     if (p == null) {
                         log.w("Google", "Keine Reaktion – Fallback 2: Test über den URL-Parameter starten")
                         controller.load(RichResultsController.startUrl(language) + "&url=" + URLEncoder.encode(targetUrl, "UTF-8"))
-                        p = awaitPhase(setOf("result", "result-loading", "panel", "captcha", "consent", "error"), 25_000)
+                        p = awaitPhase(setOf("result", "result-loading", "panel", "captcha", "consent", "login", "error"), 25_000)
                         if (p == null) {
                             val st = status()
                             if (st?.optJSONObject("testButton")?.optBoolean("disabled") == false) {
                                 wv.evalJs("__hx.fillUrl(${JsResult.quote(targetUrl)})"); delay(600); wv.evalJs("__hx.clickTest()")
                             }
-                            p = awaitPhase(setOf("running", "result", "result-loading", "panel", "captcha", "consent", "error"), 12_000)
+                            p = awaitPhase(setOf("running", "result", "result-loading", "panel", "captcha", "consent", "login", "error"), 12_000)
                         }
                     }
                     if (p == null) { pause(PauseKind.NOT_FOUND, Str.s(R.string.g_start_failed)); return }
@@ -343,7 +357,7 @@ class RichResultsAutomationEngine(
                 Step.WAIT_RESULT -> {
                     update(Step.WAIT_RESULT)
                     val t0 = System.currentTimeMillis()
-                    val p = awaitPhase(setOf("result", "panel", "captcha", "consent", "error"), timeoutSec * 1000L) { _, ms ->
+                    val p = awaitPhase(setOf("result", "panel", "captcha", "consent", "login", "error"), timeoutSec * 1000L) { _, ms ->
                         update(Step.WAIT_RESULT, Str.s(R.string.g_wait_s, ms / 1000), (ms / 60_000f).coerceAtMost(0.95f))
                     }
                     if (p == null) { pause(PauseKind.TIMEOUT, Str.s(R.string.g_no_result, timeoutSec)); return }
@@ -377,15 +391,18 @@ class RichResultsAutomationEngine(
                 Step.READ, Step.TRANSFER -> {
                     update(Step.READ)
                     val target = outFile ?: throw IllegalStateException("Kein Zielpfad")
+                    // In manual mode the user may have tested another address than the one from the URL field.
+                    val shown = status()?.optJSONObject("input")?.optString("value").orEmpty()
+                        .let { (UrlInputManager.normalize(it) as? UrlInputManager.Result.Valid)?.url }
                     val extracted = extractor.extract(
                         wv, target, chunkChars,
-                        onStatus = { msg -> if (msg.startsWith("HTML-Block")) update(Step.TRANSFER, msg) else update(Step.READ, msg, 0.5f) },
+                        onStatus = { msg -> update(Step.READ, msg, 0.5f) },
                         onProgress = { i, n, _ -> update(Step.TRANSFER, Str.s(R.string.g_block_n_of_m, i, n), i / n.toFloat(), i / n.toFloat()) },
                     )
                     update(Step.DONE, Step.DONE.label, 1f)
                     _state.value = _state.value.copy(running = false)
                     log.i("Google", "Rekonstruktion erfolgreich")
-                    onDone?.invoke(Outcome(extracted, targetUrl))
+                    onDone?.invoke(Outcome(extracted, shown ?: targetUrl))
                     return
                 }
                 Step.IDLE, Step.DONE -> return
@@ -397,6 +414,7 @@ class RichResultsAutomationEngine(
         val s = status()
         val msg = s?.optString("error")?.takeIf { it.isNotBlank() } ?: Str.s(R.string.g_error_generic)
         pause(PauseKind.GOOGLE_ERROR, Str.s(R.string.g_test_failed, msg))
+        resumeFrom = Step.OPEN // the message stays on the page
     }
 
     private class NetworkException(msg: String) : Exception(msg)

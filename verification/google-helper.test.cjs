@@ -9,8 +9,8 @@ const helper = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/rich
   const browser = await chromium.launch({headless: true, executablePath: process.env.CHROME_TEST_EXECUTABLE, args:['--no-sandbox']});
   const page = await browser.newPage();
   await page.route('**/*', route => route.fulfill({contentType:'text/html', body:'<html><body></body></html>'}));
-  async function setup(markup) {
-    await page.goto('https://search.google.com/test/rich-results/result?id=fixture');
+  async function setup(markup, address = 'https://search.google.com/test/rich-results/result?id=fixture') {
+    await page.goto(address);
     await page.setContent(markup);
     await page.evaluate(helper);
   }
@@ -67,6 +67,17 @@ const helper = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/rich
       assert.equal(result.ok,true);
       assert.equal((await page.evaluate(()=>__hx.clickTest())).ok,true);
       assert.equal(await page.evaluate(()=>clicks),1);
+    });
+    await test('refusal dialog on top of the unchanged page is recognised at once',async()=>{
+      const dialog=(message)=>`<input type=url aria-label="Enter a URL to test"><button>TEST URL</button><div><div><h2>Something went wrong</h2><div>${message}</div></div><div><button>Dismiss</button></div></div>`;
+      const start='https://search.google.com/test/rich-results?hl=en&url=https%3A%2F%2Fexample.com%2F';
+      await setup(dialog('Log in and try again'),start);
+      const login=await page.evaluate(()=>__hx.status());
+      assert.equal(login.phase,'login'); assert.equal(login.error,'Something went wrong Log in and try again');
+      await setup(dialog('Try again later'),start);
+      assert.equal((await page.evaluate(()=>__hx.status())).phase,'error');
+      await setup('<input type=url aria-label="Enter a URL to test"><button>TEST URL</button><div><p>Tip</p><button>Dismiss</button></div>','https://search.google.com/test/rich-results');
+      assert.equal((await page.evaluate(()=>__hx.status())).phase,'start');
     });
     console.log(`${passed} tests passed`);
   } finally {await browser.close();}

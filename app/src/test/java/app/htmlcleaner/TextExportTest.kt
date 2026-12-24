@@ -85,6 +85,22 @@ Absatz
         assertTrue(m.blocks[1] is Block.Image)
     }
 
+    @Test fun layoutTablesKeepTextStructureAndImages() {
+        val page = """<table><tr><td><h1>Titel</h1><p>Erster Absatz</p><ul><li>Punkt</li></ul>
+            <table><tr><td>Innen</td><td>zwei</td></tr></table> danach</td><td><img src="b.png" alt="B"><p>Rand</p></td></tr></table>"""
+        assertEquals("Titel\n=====\n\nErster Absatz\n\n• Punkt\n\nInnen | zwei\n\ndanach\n\nRand\n", txt(page))
+        val m = DocumentModel.build(Jsoup.parse(page, base), base)
+        assertEquals(listOf("https://www.example.com/artikel/b.png"), m.imageBlocks.map { it.url })
+        assertEquals("eins\n\nzwei\n", txt("<table><tr><td><p>eins</p><p>zwei</p></td></tr></table>"))
+    }
+
+    @Test fun rowsOfDataStayRowsAndWordsStaySeparate() {
+        val page = """<table><tr><th colspan="2">Garten</th></tr><tr><td>Beete</td><td><div>drei</div><div>große</div></td></tr>
+            <tr><td>Pflanzen</td><td><ul><li>Tomaten</li><li>Bohnen</li></ul><img src="b.png" alt="B"></td></tr></table>"""
+        assertEquals("Garten\nBeete | drei große\nPflanzen | • Tomaten • Bohnen\n", txt(page))
+        assertTrue(DocumentModel.build(Jsoup.parse(page, base), base).blocks.last() is Block.Image)
+    }
+
     @Test fun deeplyNestedDocumentDoesNotOverflowStack() {
         val deep = "<div>".repeat(5000) + "tief" + "</div>".repeat(5000)
         assertTrue(txt(deep).contains("tief"))

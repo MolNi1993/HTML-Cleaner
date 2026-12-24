@@ -85,7 +85,7 @@ class ImageDownloader(private val cacheDir: File, private val log: DebugLogger) 
             require(comma > 0) { "ungültige data-URL" }
             val header = url.substring(5, comma)
             val payload = url.substring(comma + 1)
-            val bytes = if (header.endsWith(";base64")) Base64.getMimeDecoder().decode(payload) else java.net.URLDecoder.decode(payload, "UTF-8").toByteArray()
+            val bytes = if (header.endsWith(";base64")) Base64.getMimeDecoder().decode(payload) else java.net.URLDecoder.decode(payload.replace("+", "%2B"), "UTF-8").toByteArray()
             target.writeBytes(bytes)
             return Cached(url, target, header.substringBefore(';'), bytes.size.toLong()).also { index[url] = it }
         }
@@ -94,7 +94,16 @@ class ImageDownloader(private val cacheDir: File, private val log: DebugLogger) 
             .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
             .apply { if (referer != null) header("Referer", referer) }
             .build()
-        client.newCall(req).execute().use { resp ->
+        var response = client.newCall(req).execute()
+        var attempt = 1
+        while (attempt < ATTEMPTS && (response.code == 429 || response.code == 503)) { // the server asks for patience
+            val seconds = response.header("Retry-After")?.trim()?.toDoubleOrNull()?.takeIf { it > 0 } ?: (attempt * 1.5)
+            response.close()
+            Thread.sleep((seconds.coerceAtMost(5.0) * 1000).toLong())
+            response = client.newCall(req).execute()
+            attempt++
+        }
+        response.use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
             val body = resp.body ?: throw IllegalStateException("leere Antwort")
             val tmp = File(cacheDir, "$name.part")
@@ -114,6 +123,7 @@ class ImageDownloader(private val cacheDir: File, private val log: DebugLogger) 
 
     companion object {
         const val MAX_IMAGE_BYTES = 30L * 1024 * 1024
+        private const val ATTEMPTS = 3
         fun sha1(s: String): String = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }

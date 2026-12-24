@@ -114,6 +114,7 @@
     <string name="g_read_failed">Ошибка чтения</string>
     <string name="g_captcha">Google требует проверку безопасности. Пройдите её в окне сами – затем всё продолжится автоматически.</string>
     <string name="g_consent">Google запрашивает согласие (cookies). Решите сами – затем всё продолжится автоматически.</string>
+    <string name="g_login">Для этого теста Google требует входа в аккаунт. Войдите справа вверху в окне просмотра – затем тест начнётся заново. Или выполните тест в браузере, скопируйте там HTML и используйте «HTML из буфера обмена».</string>
     <string name="g_load_timeout">Google Rich Results не загрузился вовремя.</string>
     <string name="g_no_url_field">Поле URL не найдено или значение не принято (%1$s).</string>
     <string name="g_start_failed">Не удалось запустить тест (кнопка не реагирует).</string>

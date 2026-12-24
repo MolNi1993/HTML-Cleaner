@@ -47,17 +47,50 @@ object ResourceResolver {
         if (lower.startsWith("data:") || lower.startsWith("blob:")) return r
         if (lower.startsWith("javascript:") || lower.startsWith("about:") || lower.startsWith("mailto:") || lower.startsWith("tel:")) return null
         return try {
-            val baseUri = URI(UrlInputManager.encodeUnsafe(base))
-            val refUri = URI(UrlInputManager.encodeUnsafe(r))
-            val resolved = baseUri.resolve(refUri)
-            // java.net.URI keeps leading "/../" segments – browsers drop them.
-            var s = resolved.toString()
-            val schemeHost = Regex("^(https?://[^/]+)(/(?:\\.\\./)+)(.*)$").find(s)
-            if (schemeHost != null) s = schemeHost.groupValues[1] + "/" + schemeHost.groupValues[3]
-            s
+            join(URI(UrlInputManager.encodeUnsafe(base)), URI(UrlInputManager.encodeUnsafe(r)))
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * Resolution as in RFC 3986 and in browsers. URI.resolve() is not used: on Android it turns every
+     * "//" inside a path into "/" and so breaks addresses that contain another address
+     * (".../fetch/https://example.com/a.jpg").
+     */
+    private fun join(base: URI, ref: URI): String {
+        if (ref.isOpaque || (ref.scheme != null && ref.rawAuthority == null)) return ref.toString()
+        val scheme = ref.scheme ?: base.scheme
+        val authority = ref.rawAuthority ?: base.rawAuthority
+        val refPath = ref.rawPath.orEmpty()
+        var query = ref.rawQuery
+        val path = when {
+            ref.rawAuthority != null || refPath.startsWith("/") -> refPath
+            refPath.isEmpty() -> { if (query == null) query = base.rawQuery; base.rawPath.orEmpty() }
+            else -> base.rawPath.orEmpty().substringBeforeLast('/', "") + "/" + refPath
+        }
+        return buildString {
+            if (scheme != null) append(scheme).append(':')
+            if (authority != null) append("//").append(authority)
+            append(withoutDotSegments(path))
+            if (query != null) append('?').append(query)
+            if (ref.rawFragment != null) append('#').append(ref.rawFragment)
+        }
+    }
+
+    private fun withoutDotSegments(path: String): String {
+        if (!path.startsWith("/") || !path.contains("/.")) return path
+        val out = ArrayList<String>()
+        val parts = path.substring(1).split('/')
+        parts.forEachIndexed { i, part ->
+            val last = i == parts.lastIndex
+            when (part) {
+                "." -> if (last) out.add("")
+                ".." -> { if (out.isNotEmpty()) out.removeAt(out.size - 1); if (last) out.add("") }
+                else -> out.add(part)
+            }
+        }
+        return "/" + out.joinToString("/")
     }
 
     /** Parses a srcset attribute ("a.jpg 480w, b.jpg 1080w" / "a.jpg 1x, b.jpg 2x"). */
@@ -117,6 +150,10 @@ object ResourceResolver {
     fun isPlaceholder(src: String?): Boolean =
         src.isNullOrBlank() || PLACEHOLDER_SRC.matches(src.trim())
 
+    /** Usable value of a lazy-loading attribute. Some scripts keep JSON instead of an address in them. */
+    fun isLazySource(v: String?): Boolean =
+        !isPlaceholder(v) && v!!.trimStart().first() !in "{["
+
     /** The best URL for an <img> (not yet resolved). */
     fun bestImgSource(img: Element): String? {
         val parentPicture = img.parent()?.takeIf { it.normalName() == "picture" }
@@ -130,7 +167,7 @@ object ResourceResolver {
         }
         val srcset = img.attr("srcset").ifBlank { LAZY_SRCSET_ATTRS.map { img.attr(it) }.firstOrNull { it.isNotBlank() } ?: "" }
         bestFromSrcset(srcset)?.let { candidates.add(0, it.url) }
-        LAZY_SRC_ATTRS.forEach { a -> img.attr(a).takeIf { it.isNotBlank() && !isPlaceholder(it) }?.let { candidates.add(it) } }
+        LAZY_SRC_ATTRS.forEach { a -> img.attr(a).takeIf(::isLazySource)?.let { candidates.add(it) } }
         img.attr("src").takeIf { !isPlaceholder(it) }?.let { candidates.add(it) }
         return candidates.firstOrNull { it.isNotBlank() }
     }

@@ -114,6 +114,7 @@
     <string name="g_read_failed">পড়া ব্যর্থ</string>
     <string name="g_captcha">Google নিরাপত্তা যাচাই চাইছে। ভিউতে নিজে সমাধান করুন – তারপর সব স্বয়ংক্রিয়ভাবে চলবে।</string>
     <string name="g_consent">Google সম্মতি (কুকি) চাইছে। নিজে সিদ্ধান্ত নিন – তারপর সব স্বয়ংক্রিয়ভাবে চলবে।</string>
+    <string name="g_login">এই পরীক্ষার জন্য Google সাইন ইন করতে বলছে। ভিউয়ের উপরে ডানদিকে সাইন ইন করুন – তারপর পরীক্ষা আবার শুরু হবে। অথবা আপনার ব্রাউজারে পরীক্ষা চালান, সেখানে HTML কপি করুন এবং “ক্লিপবোর্ড থেকে HTML” ব্যবহার করুন।</string>
     <string name="g_load_timeout">Google Rich Results সময়মতো লোড হয়নি।</string>
     <string name="g_no_url_field">URL ঘর পাওয়া যায়নি বা মান গ্রহণ করা হয়নি (%1$s)।</string>
     <string name="g_start_failed">পরীক্ষা শুরু করা যায়নি (বোতাম সাড়া দিচ্ছে না)।</string>

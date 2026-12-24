@@ -114,6 +114,7 @@
     <string name="g_read_failed">Falha na leitura</string>
     <string name="g_captcha">O Google exige uma verificação de segurança. Resolva-a na vista – depois tudo continua automaticamente.</string>
     <string name="g_consent">O Google pede um consentimento (cookies). Decida – depois tudo continua automaticamente.</string>
+    <string name="g_login">O Google pede um início de sessão para este teste. Inicie sessão no canto superior direito da vista – depois o teste recomeça. Ou faça o teste no seu navegador, copie lá o HTML e use “HTML da área de transferência”.</string>
     <string name="g_load_timeout">O Google Rich Results não carregou a tempo.</string>
     <string name="g_no_url_field">Campo de URL não encontrado ou valor não aceite (%1$s).</string>
     <string name="g_start_failed">Não foi possível iniciar o teste (o botão não responde).</string>

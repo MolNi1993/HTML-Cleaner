@@ -10,6 +10,8 @@
 - The HTML is what Googlebot rendered. Content that Google itself does not receive (for example
   server-side paywalls) cannot be shown either.
 - Usage limits of the Google tool (too many requests) are reported as Google errors.
+- Google may ask for a sign-in before it runs a test. The app then pauses; sign in on Google's page or
+  run the test in a browser and take the HTML from the clipboard.
 
 ## Rendering
 

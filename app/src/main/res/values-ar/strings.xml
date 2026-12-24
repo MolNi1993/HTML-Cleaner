@@ -114,6 +114,7 @@
     <string name="g_read_failed">فشلت القراءة</string>
     <string name="g_captcha">يطلب Google تحققًا أمنيًا. يُرجى حلّه بنفسك في العرض – وبعد ذلك يستمر كل شيء تلقائيًا.</string>
     <string name="g_consent">يطلب Google موافقة (ملفات تعريف الارتباط). يُرجى أن تقرر بنفسك – وبعد ذلك يستمر كل شيء تلقائيًا.</string>
+    <string name="g_login">يطلب Google تسجيل الدخول لإجراء هذا الاختبار. يُرجى تسجيل الدخول من أعلى يمين العرض، وبعدها يبدأ الاختبار من جديد. أو أجرِ الاختبار في متصفحك وانسخ HTML هناك واستخدم «HTML من الحافظة».</string>
     <string name="g_load_timeout">لم يتم تحميل Google Rich Results في الوقت المحدد.</string>
     <string name="g_no_url_field">لم يُعثر على حقل عنوان URL أو لم تُقبل القيمة (%1$s).</string>
     <string name="g_start_failed">تعذّر بدء الاختبار (الزر لا يستجيب).</string>

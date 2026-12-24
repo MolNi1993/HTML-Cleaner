@@ -34,12 +34,13 @@ class DocumentModel(val blocks: List<Block>) {
             "script", "style", "template", "head", "svg", "math", "canvas", "object", "embed",
             "iframe", "frame", "frameset", "select", "option", "datalist", "input", "textarea",
             "audio", "video", "source", "track", "map", "param", "link", "meta", "base", "title",
+            "noembed", "noframes",
         )
         private val BLOCK = setOf(
             "address", "article", "aside", "blockquote", "details", "dialog", "dd", "div", "dl", "dt",
             "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6",
             "header", "hgroup", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "table", "ul",
-            "tr", "summary", "caption", "center", "body", "html", "noscript", "menu", "legend", "thead",
+            "tr", "td", "th", "summary", "caption", "center", "body", "html", "noscript", "menu", "legend", "thead",
             "tbody", "tfoot", "picture", "label",
         )
         private val WS = Regex("[\\s\\u00A0\\u2007\\u202F\\u200B\\uFEFF]+")
@@ -49,6 +50,27 @@ class DocumentModel(val blocks: List<Block>) {
             NodeTraversor.filter(b, doc.body() ?: doc)
             b.flush()
             return DocumentModel(b.out)
+        }
+
+        private val FLOW = setOf("p", "div", "ul", "ol", "pre", "blockquote", "figure", "section", "article")
+
+        /**
+         * Many pages use tables for their layout. Such a row is not a line of data: its cells hold a
+         * table, a text with a heading, several paragraphs, or it has one cell with blocks in it.
+         * The content of these cells is read like the rest of the page.
+         */
+        private fun isLayoutRow(tr: Element): Boolean {
+            val cells = tr.children().filter { it.normalName() == "td" || it.normalName() == "th" }
+            return cells.any { cell ->
+                var paragraphs = 0; var headings = 0; var blocks = 0
+                cell.stream().skip(1).anyMatch { el ->
+                    val n = el.normalName()
+                    val heading = n.length == 2 && n[0] == 'h' && n[1] in '1'..'6'
+                    if (n == "p") paragraphs++ else if (heading) headings++
+                    if (n in FLOW || heading) blocks++
+                    n == "table" || (headings > 0 && paragraphs > 0) || paragraphs > 2 || (blocks > 0 && cells.size == 1)
+                }
+            }
         }
 
         fun collapse(s: String): String = WS.replace(s, " ").trim()
@@ -63,48 +85,47 @@ class DocumentModel(val blocks: List<Block>) {
         private var inPre = 0
         private var headingLevel = 0
         private var inCaption = 0
-        private var tableRow: ArrayList<String>? = null
+        private var tableRow: ArrayList<String>? = null      // set while a row of data is being read
         private var rowHeader = false
         private var cellBuf: StringBuilder? = null
+        private val cellImages = ArrayList<Block.Image>()    // follow after their row
+
+        /** Start or end of a block; inside a table cell it only separates words. */
+        private fun boundary() { cellBuf?.append(' ') ?: flush() }
 
         override fun head(node: Node, depth: Int): NodeFilter.FilterResult {
-            when (node) {
-                is TextNode -> {
-                    val target = cellBuf ?: buf
-                    target.append(if (inPre > 0) node.wholeText else node.text())
-                    return NodeFilter.FilterResult.CONTINUE
-                }
-                is Element -> {
-                    val n = node.normalName()
-                    if (n in SKIP) return NodeFilter.FilterResult.SKIP_ENTIRELY
-                    when (n) {
-                        "br" -> { (cellBuf ?: buf).append('\n'); return NodeFilter.FilterResult.CONTINUE }
-                        "img" -> {
-                            val src = ResourceResolver.bestImgSource(node)
-                            val abs = ResourceResolver.resolve(baseUrl, src)
-                            if (abs != null && !(abs.startsWith("data:") && abs.length < 200)) {
-                                if (cellBuf == null) { flush(); out.add(Block.Image(abs, collapse(node.attr("alt")))) }
-                            }
-                            return NodeFilter.FilterResult.CONTINUE
-                        }
-                        "tr" -> { flush(); tableRow = ArrayList(); rowHeader = true }
-                        "td", "th" -> {
-                            if (tableRow != null) { cellBuf = StringBuilder(); if (n == "td") rowHeader = false }
-                        }
-                        "pre" -> { flush(); inPre++ }
-                        "blockquote" -> { flush(); quoteDepth++ }
-                        "ul", "ol", "menu" -> { flush(); lists.add(intArrayOf(if (n == "ol") 1 else 0, node.attr("start").toIntOrNull()?.minus(1) ?: 0)) }
-                        "li" -> {
-                            flush()
-                            val l = lists.lastOrNull()
-                            pendingLi = if (l != null && l[0] == 1) { l[1]++; "${l[1]}." } else "•"
-                        }
-                        "h1", "h2", "h3", "h4", "h5", "h6" -> { flush(); headingLevel = n[1] - '0' }
-                        "figcaption", "caption" -> { flush(); inCaption++ }
-                        "hr" -> { flush(); out.add(Block.Separator) }
-                        else -> if (n in BLOCK) flush()
+            if (node is TextNode) {
+                (cellBuf ?: buf).append(if (inPre > 0) node.wholeText else node.text())
+                return NodeFilter.FilterResult.CONTINUE
+            }
+            if (node !is Element) return NodeFilter.FilterResult.CONTINUE
+            val n = node.normalName()
+            if (n in SKIP) return NodeFilter.FilterResult.SKIP_ENTIRELY
+            val inCell = cellBuf != null
+            when (n) {
+                "br" -> (cellBuf ?: buf).append('\n')
+                "img" -> {
+                    val abs = ResourceResolver.resolve(baseUrl, ResourceResolver.bestImgSource(node))
+                    if (abs != null && !(abs.startsWith("data:") && abs.length < 200)) {
+                        val image = Block.Image(abs, collapse(node.attr("alt")))
+                        if (inCell) cellImages.add(image) else { flush(); out.add(image) }
                     }
                 }
+                "tr" -> { flush(); if (!isLayoutRow(node)) { tableRow = ArrayList(); rowHeader = true } }
+                "td", "th" -> if (tableRow != null) { cellBuf = StringBuilder(); if (n == "td") rowHeader = false } else flush()
+                "pre" -> { boundary(); if (!inCell) inPre++ }
+                "blockquote" -> { boundary(); quoteDepth++ }
+                "ul", "ol", "menu" -> { boundary(); lists.add(intArrayOf(if (n == "ol") 1 else 0, node.attr("start").trim().toIntOrNull()?.minus(1) ?: 0)) }
+                "li" -> {
+                    boundary()
+                    val l = lists.lastOrNull()
+                    val marker = if (l != null && l[0] == 1) "${++l[1]}." else "•"
+                    if (inCell) cellBuf?.append(marker)?.append(' ') else pendingLi = marker
+                }
+                "h1", "h2", "h3", "h4", "h5", "h6" -> { boundary(); if (!inCell) headingLevel = n[1] - '0' }
+                "figcaption", "caption" -> { boundary(); inCaption++ }
+                "hr" -> { boundary(); if (!inCell) out.add(Block.Separator) }
+                else -> if (n in BLOCK) boundary()
             }
             return NodeFilter.FilterResult.CONTINUE
         }
@@ -113,26 +134,30 @@ class DocumentModel(val blocks: List<Block>) {
             if (node !is Element) return NodeFilter.FilterResult.CONTINUE
             when (val n = node.normalName()) {
                 "td", "th" -> {
-                    val cb = cellBuf
-                    if (cb != null) { tableRow?.add(collapse(cb.toString())); cellBuf = null }
+                    val cell = cellBuf
+                    if (cell != null) { tableRow?.add(collapse(cell.toString())); cellBuf = null } else flush()
                 }
                 "tr" -> {
                     val row = tableRow
-                    if (row != null && row.any { it.isNotEmpty() }) out.add(Block.TableRow(row, rowHeader))
-                    tableRow = null
+                    if (row == null) flush() else {
+                        if (row.any { it.isNotEmpty() }) out.add(Block.TableRow(row, rowHeader))
+                        out.addAll(cellImages)
+                        cellImages.clear(); tableRow = null
+                    }
                 }
                 "pre" -> {
+                    if (cellBuf != null || inPre == 0) { boundary(); return NodeFilter.FilterResult.CONTINUE }
+                    if (--inPre > 0) return NodeFilter.FilterResult.CONTINUE
                     val t = buf.toString().trimEnd().trimStart('\n')
                     buf.setLength(0)
                     if (t.isNotBlank()) out.add(Block.Preformatted(t))
-                    inPre = (inPre - 1).coerceAtLeast(0)
                 }
-                "blockquote" -> { flush(); quoteDepth = (quoteDepth - 1).coerceAtLeast(0) }
-                "ul", "ol", "menu" -> { flush(); if (lists.isNotEmpty()) lists.removeAt(lists.size - 1) }
-                "li" -> { flush(); pendingLi = null }
-                "h1", "h2", "h3", "h4", "h5", "h6" -> { flush(); headingLevel = 0 }
-                "figcaption", "caption" -> { flush(); inCaption = (inCaption - 1).coerceAtLeast(0) }
-                else -> if (n in BLOCK) flush()
+                "blockquote" -> { boundary(); quoteDepth = (quoteDepth - 1).coerceAtLeast(0) }
+                "ul", "ol", "menu" -> { boundary(); if (lists.isNotEmpty()) lists.removeAt(lists.size - 1) }
+                "li" -> { boundary(); pendingLi = null }
+                "h1", "h2", "h3", "h4", "h5", "h6" -> { boundary(); headingLevel = 0 }
+                "figcaption", "caption" -> { boundary(); inCaption = (inCaption - 1).coerceAtLeast(0) }
+                else -> if (n in BLOCK) boundary()
             }
             return NodeFilter.FilterResult.CONTINUE
         }

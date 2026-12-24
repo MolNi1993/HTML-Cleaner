@@ -114,6 +114,7 @@
     <string name="g_read_failed">Reading failed</string>
     <string name="g_captcha">Google requires a security check. Please solve it in the view yourself – the automation then continues.</string>
     <string name="g_consent">Google asks for consent (cookies). Please decide yourself – the automation then continues.</string>
+    <string name="g_login">Google wants you to sign in for this test. Please sign in at the top right of the view – the test then starts again. Or run the test in your browser, copy the HTML there and use “HTML from clipboard”.</string>
     <string name="g_load_timeout">Google Rich Results did not load in time.</string>
     <string name="g_no_url_field">URL input field not found or value not accepted (%1$s).</string>
     <string name="g_start_failed">The test could not be started (the button does not respond).</string>
